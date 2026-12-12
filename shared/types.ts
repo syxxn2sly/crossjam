@@ -9,11 +9,13 @@ export interface Track {
 export interface QueueItem {
   key: number;
   track: Track;
+  suggested?: boolean;
 }
 
 export interface RoomState {
   track: Track | null;
   queue: QueueItem[];
+  autoplay: boolean;
   playing: boolean;
   positionMs: number;
   updatedAt: number;
@@ -24,9 +26,13 @@ export type ClientMessage =
   | { type: "add"; track: Track }
   | { type: "remove"; key: number }
   | { type: "skip" }
+  | { type: "move"; key: number; by: -1 | 1 }
+  | { type: "autoplay"; on: boolean }
+  | { type: "hello"; service: "Spotify" | "Apple Music" }
   | { type: "play" }
   | { type: "pause" };
 
 export type ServerMessage =
   | { type: "pong"; sentAt: number; serverTime: number }
-  | { type: "state"; state: RoomState };
+  | { type: "state"; state: RoomState }
+  | { type: "listeners"; services: string[] };

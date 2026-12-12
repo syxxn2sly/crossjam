@@ -35,6 +35,11 @@
     .controls { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-top: 1rem; }
     form { margin-top: 2.5rem; }
     input { width: 100%; }
+    input[type="checkbox"] { width: auto; accent-color: var(--fg); margin: 0; }
+    .toggle { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; }
+    #listeners { text-align: center; margin: 0 0 1rem; }
+    .icon { flex: none; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; }
+    li.row { gap: .5rem; }
     #join { display: flex; gap: .75rem; }
     #join input { min-width: 0; }
     ul { list-style: none; margin: 0; padding: 0; }
@@ -59,6 +64,7 @@
     </div>
   </section>
   <section id="jam" hidden>
+    <p class="muted" id="listeners"></p>
     <div class="cover" id="disc"><img id="art" alt="" hidden></div>
     <p id="now">Nothing playing</p>
     <p id="artist"></p>
@@ -74,6 +80,7 @@
     <ul id="results"></ul>
     <div id="upnext" hidden>
       <h2>Up next</h2>
+      <label class="muted toggle"><input type="checkbox" id="autoplay"> Autoplay similar songs</label>
       <ul id="queue"></ul>
     </div>
   </section>

@@ -1,5 +1,5 @@
 import { clockOffset, expectedPosition } from "../shared/sync.ts";
-import type { ClientMessage, RoomState, ServerMessage, Track } from "../shared/types.ts";
+import type { ClientMessage, QueueItem, RoomState, ServerMessage, Track } from "../shared/types.ts";
 import { appleReady, connectApple, prepareApple } from "./apple.ts";
 import { createFollower } from "./player.ts";
 import type { Provider } from "./provider.ts";
@@ -83,6 +83,42 @@ function songRow(track: Track, hint: string, label: string, onClick: () => void)
   return item;
 }
 
+function queueRow({ key, track, suggested }: QueueItem, index: number, length: number) {
+  const art = element(track.artworkUrl ? "img" : "span", "thumb");
+  if (art instanceof HTMLImageElement) {
+    art.src = track.artworkUrl!;
+    art.alt = "";
+  }
+  const text = element("span", "text");
+  const artist = suggested ? `Suggested \u00b7 ${track.artist}` : track.artist;
+  text.append(element("span", "name", track.title), element("span", "muted", artist));
+  const action = (symbol: string, label: string, disabled: boolean, msg: ClientMessage) => {
+    const button = element("button", "icon", symbol) as HTMLButtonElement;
+    button.setAttribute("aria-label", `${label} ${track.title}`);
+    button.disabled = disabled;
+    button.onclick = () => send(msg);
+    return button;
+  };
+  const item = element("li", "row");
+  item.append(
+    art,
+    text,
+    action("\u2191", "Move up", index === 0, { type: "move", key, by: -1 }),
+    action("\u2193", "Move down", index === length - 1, { type: "move", key, by: 1 }),
+    action("\u2715", "Remove", false, { type: "remove", key }),
+  );
+  return item;
+}
+
+function renderListeners(services: string[]) {
+  const count = services.length;
+  $("listeners").textContent = count ? `${count} listening \u00b7 ${services.join(", ")}` : "Nobody connected yet";
+}
+
+function sayHello() {
+  if (provider) send({ type: "hello", service: provider.name as "Spotify" | "Apple Music" });
+}
+
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 function renderProgress() {
@@ -104,10 +140,9 @@ function render(state: RoomState) {
   $("disc").classList.toggle("spinning", state.playing);
   $<HTMLButtonElement>("play").disabled = !track;
   $<HTMLButtonElement>("skip").disabled = !track;
-  $("queue").replaceChildren(
-    ...state.queue.map(({ key, track }) => songRow(track, "\u2715", "Remove", () => send({ type: "remove", key }))),
-  );
-  $("upnext").hidden = state.queue.length === 0;
+  $("queue").replaceChildren(...state.queue.map((item, i) => queueRow(item, i, state.queue.length)));
+  $("upnext").hidden = !track;
+  $<HTMLInputElement>("autoplay").checked = state.autoplay;
   renderProgress();
 }
 
@@ -116,6 +151,7 @@ function connectSocket() {
   socket.onopen = () => {
     bestRoundTrip = Infinity;
     for (let i = 0; i < 5; i++) setTimeout(ping, i * 200);
+    sayHello();
   };
   socket.onclose = (event) => {
     if (event.code === 1008) return status("That room link isn't valid, or the server is full.");
@@ -130,6 +166,8 @@ function connectSocket() {
         bestRoundTrip = now - msg.sentAt;
         offset = clockOffset(msg.sentAt, msg.serverTime, now);
       }
+    } else if (msg.type === "listeners") {
+      renderListeners(msg.services);
     } else {
       room = msg.state;
       render(room);
@@ -140,6 +178,7 @@ function connectSocket() {
 
 function connected(next: Provider) {
   provider = next;
+  sayHello();
   follower = createFollower(next, () => Date.now() + offset, status);
   $("login").hidden = true;
   $("jam").hidden = false;
@@ -170,6 +209,7 @@ async function main() {
   prepareApple().catch(() => {});
   $("play").onclick = () => send({ type: room?.playing ? "pause" : "play" });
   setInterval(renderProgress, 500);
+  $("autoplay").onchange = () => send({ type: "autoplay", on: $<HTMLInputElement>("autoplay").checked });
   $("skip").onclick = () => send({ type: "skip" });
 
   $("search").onsubmit = async (event) => {

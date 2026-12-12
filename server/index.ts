@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/types.ts";
 import { appleDeveloperToken } from "./appleToken.ts";
-import { advance, applyCommand, emptyRoom } from "./room.ts";
+import { recommend, songKey } from "./recommend.ts";
+import { advance, applyCommand, emptyRoom, needsSuggestion, suggest } from "./room.ts";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -25,6 +26,13 @@ async function publicUrl(): Promise<string> {
   }
 }
 
+async function appleToken(origin?: string): Promise<string | null> {
+  const { APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY, APPLE_PRIVATE_KEY_PATH } = process.env;
+  if (!APPLE_TEAM_ID || !APPLE_KEY_ID || !(APPLE_PRIVATE_KEY || APPLE_PRIVATE_KEY_PATH)) return null;
+  const privateKeyPem = APPLE_PRIVATE_KEY?.replace(/\\n/g, "\n") ?? (await readFile(APPLE_PRIVATE_KEY_PATH!, "utf8"));
+  return appleDeveloperToken({ teamId: APPLE_TEAM_ID, keyId: APPLE_KEY_ID, privateKeyPem, origin });
+}
+
 const server = createServer(async (req, res) => {
   const path = new URL(req.url ?? "/", "http://x").pathname;
   const send = (status: number, type: string, body: string | Buffer) => {
@@ -36,13 +44,9 @@ const server = createServer(async (req, res) => {
       return send(200, "application/json", JSON.stringify({ spotifyClientId: process.env.SPOTIFY_CLIENT_ID ?? "", publicUrl: await publicUrl() }));
     }
     if (path === "/api/apple-token") {
-      const { APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY, APPLE_PRIVATE_KEY_PATH, PUBLIC_URL } = process.env;
-      if (!APPLE_TEAM_ID || !APPLE_KEY_ID || !(APPLE_PRIVATE_KEY || APPLE_PRIVATE_KEY_PATH)) {
-        return send(503, "text/plain", "Apple Music is not configured. Fill in the APPLE_ values in .env.");
-      }
-      const privateKeyPem = APPLE_PRIVATE_KEY?.replace(/\\n/g, "\n") ?? (await readFile(APPLE_PRIVATE_KEY_PATH!, "utf8"));
-      const origin = PUBLIC_URL?.replace(/\/$/, "");
-      return send(200, "text/plain", appleDeveloperToken({ teamId: APPLE_TEAM_ID, keyId: APPLE_KEY_ID, privateKeyPem, origin }));
+      const token = await appleToken(process.env.PUBLIC_URL?.replace(/\/$/, ""));
+      if (!token) return send(503, "text/plain", "Apple Music is not configured. Fill in the APPLE_ values in .env.");
+      return send(200, "text/plain", token);
     }
     const file = FILES[path];
     if (!file) return send(404, "text/plain", "Not found");
@@ -67,6 +71,9 @@ const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
 interface Room {
   state: ReturnType<typeof emptyRoom>;
   clients: Set<WebSocket>;
+  listeners: Map<WebSocket, string>;
+  played: Set<string>;
+  suggesting?: boolean;
   endTimer?: NodeJS.Timeout;
   expiry?: NodeJS.Timeout;
 }
@@ -74,11 +81,37 @@ interface Room {
 const rooms = new Map<string, Room>();
 const send = (ws: WebSocket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
+function broadcast(room: Room, msg: ServerMessage) {
+  for (const client of room.clients) {
+    if (client.readyState === client.OPEN) send(client, msg);
+  }
+}
+
+const shareListeners = (room: Room) => broadcast(room, { type: "listeners", services: [...room.listeners.values()] });
+
+async function fillSuggestion(room: Room) {
+  if (room.suggesting || !needsSuggestion(room.state)) return;
+  room.suggesting = true;
+  try {
+    const token = await appleToken();
+    const track = token && (await recommend(room.state.track!, room.played, token));
+    if (track && needsSuggestion(room.state)) {
+      room.played.add(songKey(track));
+      setState(room, suggest(room.state, track));
+    }
+  } catch (err) {
+    console.error(err);
+  } finally {
+    room.suggesting = false;
+  }
+}
+
 function setState(room: Room, next: Room["state"]) {
   room.state = next;
-  for (const client of room.clients) {
-    if (client.readyState === client.OPEN) send(client, { type: "state", state: next });
-  }
+  broadcast(room, { type: "state", state: next });
+  if (next.track) room.played.add(songKey(next.track));
+  if (room.played.size > 200) room.played.delete(room.played.values().next().value!);
+  void fillSuggestion(room);
   clearTimeout(room.endTimer);
   if (next.playing && next.track) {
     const remaining = next.updatedAt + next.track.durationMs - next.positionMs - Date.now();
@@ -90,13 +123,15 @@ wss.on("connection", (ws, req) => {
   ws.on("error", console.error);
   const id = new URL(req.url ?? "/", "http://x").searchParams.get("room") ?? "";
   if (!/^[a-z2-9]{8}$/.test(id) || (!rooms.has(id) && rooms.size >= MAX_ROOMS)) return ws.close(1008);
-  const room = rooms.get(id) ?? { state: emptyRoom(), clients: new Set<WebSocket>() };
+  const room: Room = rooms.get(id) ?? { state: emptyRoom(), clients: new Set<WebSocket>(), listeners: new Map(), played: new Set<string>() };
   rooms.set(id, room);
   clearTimeout(room.expiry);
   room.clients.add(ws);
   send(ws, { type: "state", state: room.state });
+  send(ws, { type: "listeners", services: [...room.listeners.values()] });
   ws.on("close", () => {
     room.clients.delete(ws);
+    if (room.listeners.delete(ws)) shareListeners(room);
     if (room.clients.size) return;
     room.expiry = setTimeout(() => {
       clearTimeout(room.endTimer);
@@ -111,6 +146,11 @@ wss.on("connection", (ws, req) => {
       return;
     }
     if (msg?.type === "ping") return send(ws, { type: "pong", sentAt: msg.sentAt, serverTime: Date.now() });
+    if (msg?.type === "hello") {
+      if (msg.service !== "Spotify" && msg.service !== "Apple Music") return;
+      room.listeners.set(ws, msg.service);
+      return shareListeners(room);
+    }
     const next = msg && applyCommand(room.state, msg, Date.now());
     if (next) setState(room, next);
   });
