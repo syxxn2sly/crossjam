@@ -1,4 +1,4 @@
-import { expectedPosition, START_DELAY_MS } from "../shared/sync.ts";
+import { expectedPosition, SEEK_DELAY_MS, START_DELAY_MS } from "../shared/sync.ts";
 import type { ClientMessage, RoomState, Track } from "../shared/types.ts";
 
 export const emptyRoom = (): RoomState => ({
@@ -76,6 +76,11 @@ export function applyCommand(state: RoomState, msg: ClientMessage, now: number):
     }
     case "skip": {
       return state.track ? advance(state, now) : null;
+    }
+    case "seek": {
+      if (!state.track || !Number.isFinite(msg.positionMs)) return null;
+      const positionMs = Math.max(0, Math.min(msg.positionMs, state.track.durationMs - 1000));
+      return { ...state, positionMs, updatedAt: state.playing ? now + SEEK_DELAY_MS : now };
     }
     case "play": {
       if (!state.track || state.playing) return null;

@@ -26,6 +26,7 @@ export type ClientMessage =
   | { type: "add"; track: Track }
   | { type: "remove"; key: number }
   | { type: "skip" }
+  | { type: "seek"; positionMs: number }
   | { type: "move"; key: number; by: -1 | 1 }
   | { type: "autoplay"; on: boolean }
   | { type: "hello"; service: "Spotify" | "Apple Music" }

@@ -4,57 +4,82 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Crossjam</title>
+  <meta name="theme-color" content="#0c0c0c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
   <style>
-    :root { color-scheme: light dark; --bg: #fafaf8; --fg: #111; --muted: #6b6b68; --line: #e4e4e0; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #0e0e0e; --fg: #f2f2f0; --muted: #94948f; --line: #262624; } }
+    :root { color-scheme: dark; --bg: #0c0c0c; --fg: #f4f3ef; --muted: #9b9a95; --line: #2a2a28; --accent: #8fa3c7; --mono: "IBM Plex Mono", ui-monospace, monospace; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0 auto; max-width: 26rem; padding: 1.5rem 1.25rem 4rem; background: var(--bg); color: var(--fg); font: 1rem/1.5 system-ui, sans-serif; }
-    header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2rem; }
-    h1 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
-    h2 { margin: 2.5rem 0 .25rem; font-size: .875rem; font-weight: 500; color: var(--muted); }
-    button, input { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 999px; padding: .7rem 1.25rem; }
-    button { cursor: pointer; }
+    body { margin: 0 auto; max-width: 26rem; padding: 1.5rem 1.5rem 4rem; background: var(--bg); color: var(--fg); font: 1rem/1.5 "Space Grotesk", system-ui, sans-serif; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    h1 { margin: 0; font-size: 1rem; font-weight: 600; }
+    h2 { margin: 0; font-size: inherit; font-weight: 400; }
+    button, input { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: .5rem; padding: .7rem 1rem; }
+    button { cursor: pointer; touch-action: manipulation; }
     button:disabled { opacity: .35; cursor: default; }
-    :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-    .muted { color: var(--muted); font-size: .875rem; }
-    .plain { border: 0; padding: .25rem 0; font-size: .875rem; text-decoration: underline; text-underline-offset: 3px; }
-    .solid { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .mono { font: .75rem/1.5 var(--mono); color: var(--muted); }
+    .muted { color: var(--muted); font-size: .8125rem; }
+    .here::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; background: var(--accent); }
     .stack { display: grid; gap: .75rem; margin-top: 1.5rem; }
-    .cover { aspect-ratio: 1; width: min(100%, 42vh); margin: 0 auto; border-radius: 50%; background: var(--line); overflow: hidden; position: relative; animation: spin 8s linear infinite paused; }
+    .solid { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+    .cover { position: relative; width: min(100%, 17rem, 40vh); aspect-ratio: 1; margin: 0 auto; animation: spin 8s linear infinite paused; }
     .cover.spinning { animation-play-state: running; }
-    .cover::after { content: ""; position: absolute; top: 50%; left: 50%; width: 18%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); border: .5rem solid var(--line); }
+    .cover svg { display: block; width: 100%; height: 100%; }
+    .label { position: absolute; inset: 27%; border-radius: 50%; overflow: hidden; background: #4a4a46; }
+    .label img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .cover::after { content: ""; position: absolute; top: 50%; left: 50%; width: 5%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg); }
     @keyframes spin { to { rotate: 360deg; } }
     @media (prefers-reduced-motion: reduce) { .cover { animation: none; } }
-    .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-    #now { margin: 1.25rem 0 0; font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.3; }
-    #artist { margin: 0; color: var(--muted); }
-    .track { height: 2px; margin-top: 1.25rem; background: var(--line); }
-    #bar { height: 100%; width: 0; background: var(--fg); }
-    .times { display: flex; justify-content: space-between; margin-top: .5rem; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .controls { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-top: 1rem; }
-    form { margin-top: 2.5rem; }
-    input { width: 100%; }
-    input[type="checkbox"] { width: auto; accent-color: var(--fg); margin: 0; }
-    .toggle { display: flex; align-items: center; gap: .5rem; padding: .25rem 0; }
-    #listeners { text-align: center; margin: 0 0 1rem; }
-    .icon { flex: none; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; }
-    li.row { gap: .5rem; }
-    #join { display: flex; gap: .75rem; }
-    #join input { min-width: 0; }
+    #now { margin: 1.375rem 0 0; font-size: 1.75rem; font-weight: 500; line-height: 1.25; text-align: center; }
+    #artist { margin: 0; color: var(--muted); font-size: .9375rem; text-align: center; }
+    .progress { display: flex; align-items: center; gap: .75rem; margin-top: .75rem; font-variant-numeric: tabular-nums; }
+    .track { --p: 0; position: relative; flex: 1; height: 2.75rem; }
+    .track::before, #bar { content: ""; position: absolute; left: 0; top: calc(50% - 1px); height: 2px; }
+    .track::before { right: 0; background: var(--line); }
+    #bar { width: calc(var(--p) * (100% - 14px) + 7px); background: var(--accent); }
+    #seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; appearance: none; -webkit-appearance: none; background: none; cursor: pointer; touch-action: none; }
+    #seek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+    #seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--accent); }
+    #seek:disabled { opacity: 0; cursor: default; }
+    .controls { display: grid; grid-template-columns: 1fr 4.5rem 1fr; align-items: center; justify-items: center; margin-top: .25rem; }
+    .quiet { border: 0; color: var(--muted); }
+    #play { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--bg); }
+    #play svg { width: 22px; height: 22px; fill: currentColor; }
+    #play .pause, #play.playing .go { display: none; }
+    #play.playing .pause { display: block; }
+    form { margin-top: 1.25rem; }
+    input[type="search"], #code { width: 100%; }
     ul { list-style: none; margin: 0; padding: 0; }
-    .row { display: flex; align-items: center; gap: .875rem; width: 100%; padding: .625rem 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; }
-    .thumb { flex: none; width: 2.75rem; height: 2.75rem; border-radius: .25rem; background: var(--line); object-fit: cover; }
-    .text { display: grid; min-width: 0; flex: 1; }
+    .row { display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 3.25rem; padding: .375rem 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; }
+    li.row { gap: .25rem; }
+    li.row .text { margin-left: .5rem; }
+    .thumb { flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--line); object-fit: cover; }
+    .text { display: grid; min-width: 0; flex: 1; font-size: .875rem; line-height: 1.35; }
     .text span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .hint { color: var(--muted); }
-    #status { margin-top: 1rem; min-height: 1.5rem; text-align: center; }
+    .hint { color: var(--muted); padding-right: .75rem; }
+    .icon { flex: none; width: 2.25rem; height: 2.75rem; padding: 0; border: 0; color: var(--muted); }
+    .subhead { display: flex; justify-content: space-between; align-items: center; margin: 1.125rem 0 .25rem; }
+    .toggle { position: relative; cursor: pointer; padding: .5rem 0; }
+    .toggle input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+    .toggle span::after { content: " off"; }
+    .toggle input:checked + span::after { content: " on"; }
+    .toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #join { display: flex; gap: .75rem; margin-top: 2.5rem; }
+    #join input { min-width: 0; }
+    #status { margin: 1rem 0 0; min-height: 1.5rem; text-align: center; }
+    .get { display: grid; justify-items: center; margin-top: 1rem; text-align: center; }
+    #install { text-decoration: underline; text-underline-offset: 3px; font-size: .875rem; }
   </style>
 </head>
 <body>
   <header>
     <h1>crossjam</h1>
-    <span class="muted" id="who"></span>
+    <span class="mono here" id="listeners"></span>
   </header>
   <section id="login">
     <p id="hello">Listen together. Pick the app you use.</p>
@@ -64,23 +89,38 @@
     </div>
   </section>
   <section id="jam" hidden>
-    <p class="muted" id="listeners"></p>
-    <div class="cover" id="disc"><img id="art" alt="" hidden></div>
+    <div class="cover" id="disc">
+      <svg aria-hidden="true" viewBox="0 0 272 272">
+        <circle cx="136" cy="136" r="135" fill="#161615" stroke="#2a2a28"/>
+        <circle cx="136" cy="136" r="112" fill="none" stroke="#2a2a28"/>
+        <circle cx="136" cy="136" r="90" fill="none" stroke="#2a2a28"/>
+      </svg>
+      <div class="label"><img id="art" alt="" hidden></div>
+    </div>
     <p id="now">Nothing playing</p>
     <p id="artist"></p>
-    <div class="track"><div id="bar"></div></div>
-    <div class="times"><span id="elapsed">0:00</span><span id="length">0:00</span></div>
+    <div class="progress mono">
+      <span id="elapsed">0:00</span>
+      <div class="track" id="track"><div id="bar"></div><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position in song" disabled></div>
+      <span id="length">0:00</span>
+    </div>
     <div class="controls">
-      <button class="solid" id="play">Play</button>
-      <button id="skip">Skip</button>
+      <button class="quiet" id="invite">Invite</button>
+      <button id="play" aria-label="Play">
+        <svg class="go" aria-hidden="true" viewBox="0 0 22 22"><path d="M6 3l13 8-13 8z"/></svg>
+        <svg class="pause" aria-hidden="true" viewBox="0 0 22 22"><path d="M4 3h5v16H4zM13 3h5v16h-5z"/></svg>
+      </button>
+      <button class="quiet" id="skip">Skip</button>
     </div>
     <form id="search">
       <input id="query" type="search" enterkeyhint="search" aria-label="Search songs" placeholder="Search songs">
     </form>
     <ul id="results"></ul>
     <div id="upnext" hidden>
-      <h2>Up next</h2>
-      <label class="muted toggle"><input type="checkbox" id="autoplay"> Autoplay similar songs</label>
+      <div class="subhead mono">
+        <h2>up next</h2>
+        <label class="toggle"><input type="checkbox" id="autoplay"><span>autoplay</span></label>
+      </div>
       <ul id="queue"></ul>
     </div>
   </section>
@@ -89,10 +129,10 @@
     <button>Join</button>
   </form>
   <p class="muted" id="status" role="status"></p>
-  <header>
-    <span class="muted" id="room"></span>
-    <button class="plain" id="invite">Copy invite link</button>
-  </header>
+  <div class="get">
+    <button class="quiet" id="install" hidden>Get the app</button>
+    <p class="muted" id="howto" hidden></p>
+  </div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

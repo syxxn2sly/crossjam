@@ -72,12 +72,13 @@ export async function connectApple(): Promise<Provider> {
       return search(`${title} ${artist.split(",")[0]}`);
     },
     async playAt(id, positionMs) {
-      if (queued !== id || !music.nowPlayingItem) {
+      const fresh = queued !== id || !music.nowPlayingItem;
+      if (fresh) {
         await music.setQueue({ song: id });
         queued = id;
       }
       await music.play();
-      if (positionMs > 500) await music.seekToTime(positionMs / 1000);
+      if (!fresh || positionMs > 500) await music.seekToTime(positionMs / 1000);
     },
     async seek(positionMs) {
       await music.seekToTime(positionMs / 1000);

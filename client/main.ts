@@ -1,6 +1,7 @@
 import { clockOffset, expectedPosition } from "../shared/sync.ts";
 import type { ClientMessage, QueueItem, RoomState, ServerMessage, Track } from "../shared/types.ts";
 import { appleReady, connectApple, prepareApple } from "./apple.ts";
+import { setUpInstall } from "./install.ts";
 import { createFollower } from "./player.ts";
 import type { Provider } from "./provider.ts";
 import { finishSpotifyLogin, spotifyProvider, startSpotifyLogin } from "./spotify.ts";
@@ -36,7 +37,7 @@ function setUpJoin() {
 }
 
 function showInvite() {
-  $("room").textContent = `Room ${roomId}`;
+  renderListeners([]);
   setInterval(() => findPublicUrl().catch(() => {}), 5000);
   findPublicUrl().catch(() => {});
   $("invite").onclick = () => {
@@ -112,7 +113,8 @@ function queueRow({ key, track, suggested }: QueueItem, index: number, length: n
 
 function renderListeners(services: string[]) {
   const count = services.length;
-  $("listeners").textContent = count ? `${count} listening \u00b7 ${services.join(", ")}` : "Nobody connected yet";
+  $("listeners").textContent = count ? `${count} in ${roomId}` : roomId;
+  $("listeners").title = services.join(", ");
 }
 
 function sayHello() {
@@ -121,12 +123,42 @@ function sayHello() {
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
-function renderProgress() {
-  const duration = room?.track?.durationMs ?? 0;
-  const position = room && duration ? Math.min(expectedPosition(room, Date.now() + offset), duration) : 0;
-  $("bar").style.width = `${duration ? (position / duration) * 100 : 0}%`;
+let scrubbing = false;
+
+function showPosition(position: number, duration: number) {
+  $("track").style.setProperty("--p", String(duration ? position / duration : 0));
   $("elapsed").textContent = clock(position);
   $("length").textContent = clock(duration);
+}
+
+function renderProgress() {
+  if (scrubbing) return;
+  const duration = room?.track?.durationMs ?? 0;
+  const position = room && duration ? Math.min(expectedPosition(room, Date.now() + offset), duration) : 0;
+  $<HTMLInputElement>("seek").value = String(duration ? Math.round((position / duration) * 1000) : 0);
+  showPosition(position, duration);
+}
+
+function setUpScrubbing() {
+  const seek = $<HTMLInputElement>("seek");
+  const chosen = () => (Number(seek.value) / 1000) * (room?.track?.durationMs ?? 0);
+  const release = () => setTimeout(() => {
+    scrubbing = false;
+    renderProgress();
+  }, 0);
+  seek.oninput = () => {
+    scrubbing = true;
+    showPosition(chosen(), room?.track?.durationMs ?? 0);
+  };
+  seek.onchange = () => {
+    const positionMs = Math.round(chosen());
+    scrubbing = false;
+    send({ type: "seek", positionMs });
+    if (room) room = { ...room, positionMs, updatedAt: Date.now() + offset };
+    renderProgress();
+  };
+  seek.onpointerup = release;
+  seek.onpointercancel = release;
 }
 
 function render(state: RoomState) {
@@ -136,10 +168,12 @@ function render(state: RoomState) {
   const art = $<HTMLImageElement>("art");
   art.hidden = !track?.artworkUrl;
   if (track?.artworkUrl) art.src = track.artworkUrl;
-  $("play").textContent = state.playing ? "Pause" : "Play";
+  $("play").classList.toggle("playing", state.playing);
+  $("play").setAttribute("aria-label", state.playing ? "Pause" : "Play");
   $("disc").classList.toggle("spinning", state.playing);
   $<HTMLButtonElement>("play").disabled = !track;
   $<HTMLButtonElement>("skip").disabled = !track;
+  $<HTMLInputElement>("seek").disabled = !track;
   $("queue").replaceChildren(...state.queue.map((item, i) => queueRow(item, i, state.queue.length)));
   $("upnext").hidden = !track;
   $<HTMLInputElement>("autoplay").checked = state.autoplay;
@@ -182,7 +216,6 @@ function connected(next: Provider) {
   follower = createFollower(next, () => Date.now() + offset, status);
   $("login").hidden = true;
   $("jam").hidden = false;
-  $("who").textContent = next.name;
   status("Pick a song to start.");
   if (room) follower.update(room);
 }
@@ -190,6 +223,8 @@ function connected(next: Provider) {
 async function main() {
   showInvite();
   setUpJoin();
+  setUpScrubbing();
+  setUpInstall($("install"), $("howto"));
   connectSocket();
   const { spotifyClientId } = await (await fetch("/api/config")).json();
 
