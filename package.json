@@ -9,16 +9,17 @@
   "scripts": {
     "build": "esbuild client/main.ts --bundle --format=esm --outfile=public/app.js",
     "start": "npm run build && tsx --env-file=.env server/index.ts",
+    "serve": "tsx server/index.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
     "ws": "^8.23.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
-    "esbuild": "^0.28.2",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }

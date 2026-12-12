@@ -7,10 +7,11 @@ export function appleDeveloperToken(opts: {
   keyId: string;
   privateKeyPem: string;
   lifetimeSeconds?: number;
+  origin?: string;
 }): string {
   const iat = Math.floor(Date.now() / 1000);
   const header = b64({ alg: "ES256", kid: opts.keyId });
-  const payload = b64({ iss: opts.teamId, iat, exp: iat + (opts.lifetimeSeconds ?? 12 * 3600) });
+  const payload = b64({ iss: opts.teamId, iat, exp: iat + (opts.lifetimeSeconds ?? 12 * 3600), ...(opts.origin && { origin: [opts.origin] }) });
   const signature = sign("sha256", Buffer.from(`${header}.${payload}`), {
     key: createPrivateKey(opts.privateKeyPem),
     dsaEncoding: "ieee-p1363",

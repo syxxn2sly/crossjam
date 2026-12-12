@@ -19,6 +19,13 @@ export function advance(state: RoomState, now: number): RoomState {
   return { track: next?.track ?? null, queue, playing, positionMs: 0, updatedAt: playing ? now + NEXT_DELAY_MS : now };
 }
 
+function safeArtwork(url: unknown): string | undefined {
+  if (typeof url !== "string" || url.length > 600 || !URL.canParse(url)) return undefined;
+  const { protocol, hostname } = new URL(url);
+  const trusted = hostname === "i.scdn.co" || hostname.endsWith(".mzstatic.com");
+  return protocol === "https:" && trusted ? url : undefined;
+}
+
 function isTrack(t: any): t is Track {
   return (
     !!t &&
@@ -34,7 +41,7 @@ export function applyCommand(state: RoomState, msg: ClientMessage, now: number):
     case "add": {
       if (!isTrack(msg.track)) return null;
       const { isrc, title, artist, durationMs } = msg.track;
-      const track = { isrc, title, artist, durationMs };
+      const track = { isrc, title, artist, durationMs, artworkUrl: safeArtwork(msg.track.artworkUrl) };
       if (!state.track) return { ...state, track, playing: false, positionMs: 0, updatedAt: now };
       if (state.queue.length >= MAX_QUEUE) return null;
       return { ...state, queue: [...state.queue, { key: ++lastKey, track }] };

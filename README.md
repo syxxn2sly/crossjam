@@ -23,4 +23,4 @@ Open http://127.0.0.1:3000
 cloudflared tunnel --url http://127.0.0.1:3000
 ```
 
-Send them the link. There is no password, so only share it with people you trust.
+Each jam has a room code in the address, `/?room=...`. Press **Copy invite link** and send it to your friend. Only share it with people you trust.

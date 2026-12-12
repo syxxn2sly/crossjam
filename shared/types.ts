@@ -3,6 +3,7 @@ export interface Track {
   title: string;
   artist: string;
   durationMs: number;
+  artworkUrl?: string;
 }
 
 export interface QueueItem {

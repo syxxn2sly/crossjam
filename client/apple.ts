@@ -20,6 +20,7 @@ const toCandidate = (song: any): Candidate => ({
   title: song.attributes.name,
   artist: song.attributes.artistName,
   durationMs: song.attributes.durationInMillis,
+  artworkUrl: song.attributes.artwork?.url.replace("{w}", "600").replace("{h}", "600"),
 });
 
 let instance: any = null;

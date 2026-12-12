@@ -94,6 +94,7 @@ export function spotifyProvider(clientId: string): Provider {
     title: t.name,
     artist: t.artists.map((a: any) => a.name).join(", "),
     durationMs: t.duration_ms,
+    artworkUrl: (t.album?.images?.[1] ?? t.album?.images?.[0])?.url,
   });
 
   const search = async (q: string): Promise<Candidate[]> => {
