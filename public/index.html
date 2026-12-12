@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crossjam</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.6; }
+    body { max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+    button, input { font: inherit; padding: .6rem 1rem; border-radius: .5rem; border: 1px solid #8886; }
+    button { cursor: pointer; }
+    form { display: flex; gap: .5rem; }
+    input { flex: 1; min-width: 0; }
+    ul { list-style: none; padding: 0; }
+    li button { width: 100%; text-align: left; margin-bottom: .4rem; }
+    #now { font-size: 1.2rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Crossjam</h1>
+  <section id="login">
+    <p>Connect the service you use.</p>
+    <button id="spotify">Connect Spotify</button>
+    <button id="apple">Connect Apple Music</button>
+  </section>
+  <section id="jam" hidden>
+    <p id="who"></p>
+    <p id="now">Nothing loaded</p>
+    <p><button id="play">Play for everyone</button> <button id="pause">Pause</button> <button id="skip">Skip</button></p>
+    <div id="upnext" hidden>
+      <p>Up next (tap to remove)</p>
+      <ul id="queue"></ul>
+    </div>
+    <form id="search">
+      <input id="query" aria-label="Search songs" placeholder="Search songs">
+      <button>Search</button>
+    </form>
+    <ul id="results"></ul>
+  </section>
+  <p id="status" role="status"></p>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
