@@ -9,7 +9,9 @@ const base64url = (bytes: Uint8Array) =>
 
 interface Tokens { access: string; refresh: string; expiresAt: number }
 
-const load = (): Tokens | null => JSON.parse(sessionStorage.getItem("spotify") ?? "null");
+const load = (): Tokens | null => JSON.parse(localStorage.getItem("spotify") ?? "null");
+
+export const disconnectSpotify = () => localStorage.removeItem("spotify");
 
 async function requestTokens(params: Record<string, string>): Promise<void> {
   const res = await fetch("https://accounts.spotify.com/api/token", {
@@ -17,20 +19,23 @@ async function requestTokens(params: Record<string, string>): Promise<void> {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(params),
   });
-  if (!res.ok) throw new Error(`Spotify login failed (${res.status}). Connect again.`);
+  if (!res.ok) {
+    if (params.grant_type === "refresh_token" && res.status === 400) disconnectSpotify();
+    throw new Error(`Spotify login failed (${res.status}). Connect again.`);
+  }
   const data = await res.json();
   const tokens: Tokens = {
     access: data.access_token,
     refresh: data.refresh_token ?? params.refresh_token,
     expiresAt: Date.now() + (data.expires_in - 60) * 1000,
   };
-  sessionStorage.setItem("spotify", JSON.stringify(tokens));
+  localStorage.setItem("spotify", JSON.stringify(tokens));
 }
 
 export async function startSpotifyLogin(clientId: string): Promise<void> {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(64)));
   const state = base64url(crypto.getRandomValues(new Uint8Array(16)));
-  sessionStorage.setItem("pkce", JSON.stringify({ verifier, state }));
+  localStorage.setItem("pkce", JSON.stringify({ verifier, state }));
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   location.assign(
     "https://accounts.spotify.com/authorize?" +
@@ -49,10 +54,10 @@ export async function startSpotifyLogin(clientId: string): Promise<void> {
 export async function finishSpotifyLogin(clientId: string): Promise<boolean> {
   const query = new URLSearchParams(location.search);
   const code = query.get("code");
-  const saved = JSON.parse(sessionStorage.getItem("pkce") ?? "null");
+  const saved = JSON.parse(localStorage.getItem("pkce") ?? "null");
   if (code && saved && query.get("state") === saved.state) {
     history.replaceState(null, "", "/");
-    sessionStorage.removeItem("pkce");
+    localStorage.removeItem("pkce");
     await requestTokens({
       client_id: clientId,
       grant_type: "authorization_code",

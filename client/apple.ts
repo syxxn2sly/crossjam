@@ -27,6 +27,11 @@ let instance: any = null;
 let preparing: Promise<void> | null = null;
 
 export const appleReady = () => instance !== null;
+export const appleAuthorized = () => instance?.isAuthorized === true;
+
+export async function disconnectApple(): Promise<void> {
+  await instance?.unauthorize();
+}
 
 export function prepareApple(): Promise<void> {
   preparing ??= configure().catch((err) => {

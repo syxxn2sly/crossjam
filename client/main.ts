@@ -1,10 +1,10 @@
 import { clockOffset, expectedPosition } from "../shared/sync.ts";
 import type { ClientMessage, QueueItem, RoomState, ServerMessage, Track } from "../shared/types.ts";
-import { appleReady, connectApple, prepareApple } from "./apple.ts";
+import { appleAuthorized, appleReady, connectApple, disconnectApple, prepareApple } from "./apple.ts";
 import { setUpInstall } from "./install.ts";
 import { createFollower } from "./player.ts";
 import type { Provider } from "./provider.ts";
-import { finishSpotifyLogin, spotifyProvider, startSpotifyLogin } from "./spotify.ts";
+import { disconnectSpotify, finishSpotifyLogin, spotifyProvider, startSpotifyLogin } from "./spotify.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = (text: string) => { $("status").textContent = text; };
@@ -12,8 +12,8 @@ const fail = (err: unknown) => status(err instanceof Error ? err.message : Strin
 
 const ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const newRoomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => ALPHABET[n % 32]).join("");
-const roomId = new URLSearchParams(location.search).get("room") ?? sessionStorage.getItem("room") ?? newRoomId();
-sessionStorage.setItem("room", roomId);
+const roomId = new URLSearchParams(location.search).get("room") ?? localStorage.getItem("room") ?? newRoomId();
+localStorage.setItem("room", roomId);
 
 function showRoomInUrl() {
   history.replaceState(null, "", `/?room=${roomId}`);
@@ -220,7 +220,17 @@ function connected(next: Provider) {
   if (room) follower.update(room);
 }
 
+function setUpSession() {
+  $("fresh").onclick = () => location.assign(`/?room=${newRoomId()}`);
+  $("disconnect").onclick = async () => {
+    if (provider?.name === "Spotify") disconnectSpotify();
+    else await disconnectApple().catch(fail);
+    location.reload();
+  };
+}
+
 async function main() {
+  setUpSession();
   showInvite();
   setUpJoin();
   setUpScrubbing();
@@ -241,7 +251,11 @@ async function main() {
       prepareApple().then(() => status("Ready. Tap Connect Apple Music again.")).catch(fail);
     }
   };
-  prepareApple().catch(() => {});
+  prepareApple()
+    .then(() => {
+      if (appleAuthorized()) $("apple").textContent = "Continue with Apple Music";
+    })
+    .catch(() => {});
   $("play").onclick = () => send({ type: room?.playing ? "pause" : "play" });
   setInterval(renderProgress, 500);
   $("autoplay").onchange = () => send({ type: "autoplay", on: $<HTMLInputElement>("autoplay").checked });
