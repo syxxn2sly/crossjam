@@ -25,6 +25,16 @@ async function findPublicUrl() {
   publicUrl = config.publicUrl;
 }
 
+function setUpJoin() {
+  $("join").onsubmit = (event) => {
+    event.preventDefault();
+    const typed = $<HTMLInputElement>("code").value.trim().toLowerCase();
+    const code = (typed.split("room=")[1] ?? typed).replace(/[\s-]/g, "");
+    if (!/^[a-z2-9]{8}$/.test(code)) return status("That code doesn't look right. It's 8 letters and numbers.");
+    location.assign(`/?room=${code}`);
+  };
+}
+
 function showInvite() {
   $("room").textContent = `Room ${roomId}`;
   setInterval(() => findPublicUrl().catch(() => {}), 5000);
@@ -140,6 +150,7 @@ function connected(next: Provider) {
 
 async function main() {
   showInvite();
+  setUpJoin();
   connectSocket();
   const { spotifyClientId } = await (await fetch("/api/config")).json();
 

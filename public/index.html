@@ -35,6 +35,8 @@
     .controls { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; margin-top: 1rem; }
     form { margin-top: 2.5rem; }
     input { width: 100%; }
+    #join { display: flex; gap: .75rem; }
+    #join input { min-width: 0; }
     ul { list-style: none; margin: 0; padding: 0; }
     .row { display: flex; align-items: center; gap: .875rem; width: 100%; padding: .625rem 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; }
     .thumb { flex: none; width: 2.75rem; height: 2.75rem; border-radius: .25rem; background: var(--line); object-fit: cover; }
@@ -75,6 +77,10 @@
       <ul id="queue"></ul>
     </div>
   </section>
+  <form id="join">
+    <input id="code" aria-label="Room code" placeholder="Enter a room code" autocapitalize="none" autocomplete="off" spellcheck="false">
+    <button>Join</button>
+  </form>
   <p class="muted" id="status" role="status"></p>
   <header>
     <span class="muted" id="room"></span>
