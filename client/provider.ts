@@ -4,7 +4,7 @@ export interface Provider {
   name: string;
   search(text: string): Promise<Candidate[]>;
   lookup(track: { isrc?: string; title: string; artist: string }): Promise<Candidate[]>;
-  playAt(id: string, positionMs: number): Promise<void>;
+  playAt(id: string, positionAt: () => number): Promise<void>;
   seek(positionMs: number): Promise<void>;
   pause(): Promise<void>;
   position(id: string): Promise<number | null>;

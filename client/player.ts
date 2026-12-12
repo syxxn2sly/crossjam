@@ -1,9 +1,10 @@
 import { pickMatch } from "../shared/matching.ts";
-import { expectedPosition, needsSeek } from "../shared/sync.ts";
+import { correction, expectedPosition } from "../shared/sync.ts";
 import type { RoomState, Track } from "../shared/types.ts";
 import type { Provider } from "./provider.ts";
 
 const CHECK_EVERY_MS = 3000;
+const RECHECK_MS = 1500;
 
 export function createFollower(
   provider: Provider,
@@ -17,6 +18,7 @@ export function createFollower(
 
   let lastPlayback = "";
   let hadTrack = false;
+  let leadMs = 0;
 
   async function idFor(track: Track): Promise<string | null> {
     const key = JSON.stringify(track);
@@ -48,22 +50,27 @@ export function createFollower(
     }
     const position = expectedPosition(state, serverNow());
     if (position >= state.track.durationMs) return report("Song finished.");
-    await provider.playAt(id, position);
+    await provider.playAt(id, () => target(state));
     report("Playing in sync.");
-    scheduleCheck(state, id, mine);
+    scheduleCheck(state, id, mine, 0, RECHECK_MS);
   }
 
-  function scheduleCheck(state: RoomState, id: string, mine: number) {
+  const target = (state: RoomState) => Math.max(0, expectedPosition(state, serverNow()) + leadMs);
+
+  function scheduleCheck(state: RoomState, id: string, mine: number, tries: number, delay: number) {
     timer = setTimeout(() => {
       enqueue(async () => {
         if (mine !== version) return;
         const actual = await provider.position(id);
         const expected = expectedPosition(state, serverNow());
         if (mine !== version || expected >= state.track!.durationMs) return;
-        if (actual !== null && needsSeek(actual, expected)) await provider.seek(expected);
-        scheduleCheck(state, id, mine);
+        const lead = actual === null ? null : correction(actual, expected, leadMs, tries);
+        if (lead === null) return scheduleCheck(state, id, mine, tries, CHECK_EVERY_MS);
+        leadMs = lead;
+        await provider.seek(target(state));
+        scheduleCheck(state, id, mine, tries + 1, RECHECK_MS);
       });
-    }, CHECK_EVERY_MS);
+    }, delay);
   }
 
   function enqueue(task: () => Promise<void>) {

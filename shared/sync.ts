@@ -13,6 +13,16 @@ export function expectedPosition(state: RoomState, now: number): number {
   return state.positionMs + Math.max(0, now - state.updatedAt);
 }
 
-export function needsSeek(actualMs: number, expectedMs: number): boolean {
-  return Math.abs(actualMs - expectedMs) > DRIFT_LIMIT_MS;
+export function needsSeek(actualMs: number, expectedMs: number, limitMs = DRIFT_LIMIT_MS): boolean {
+  return Math.abs(actualMs - expectedMs) > limitMs;
+}
+
+const TIGHT_LIMIT_MS = 350;
+const TIGHT_TRIES = 3;
+const MAX_LEAD_MS = 1500;
+
+export function correction(actualMs: number, expectedMs: number, leadMs: number, tries: number): number | null {
+  if (!needsSeek(actualMs, expectedMs, tries < TIGHT_TRIES ? TIGHT_LIMIT_MS : DRIFT_LIMIT_MS)) return null;
+  const next = leadMs - (actualMs - expectedMs) * 0.8;
+  return Math.max(-MAX_LEAD_MS, Math.min(MAX_LEAD_MS, Math.round(next)));
 }

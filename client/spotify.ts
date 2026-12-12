@@ -124,11 +124,11 @@ export function spotifyProvider(clientId: string): Provider {
       if (byIsrc.length) return byIsrc;
       return search(`${title} ${artist.split(",")[0]}`);
     },
-    async playAt(id, positionMs) {
+    async playAt(id, positionAt) {
       deviceId = await findDevice();
       await api(`/me/player/play?device_id=${encodeURIComponent(deviceId)}`, {
         method: "PUT",
-        body: JSON.stringify({ uris: [id], position_ms: Math.round(positionMs) }),
+        body: JSON.stringify({ uris: [id], position_ms: Math.round(positionAt()) }),
       });
     },
     async seek(positionMs) {
@@ -141,10 +141,12 @@ export function spotifyProvider(clientId: string): Provider {
       if (player?.is_playing) await api("/me/player/pause", { method: "PUT" });
     },
     async position(id) {
+      const asked = Date.now();
       const player = await api("/me/player");
+      const age = (Date.now() - asked) / 2;
       const item = player?.item;
       if (!player?.is_playing || !item) return null;
-      return item.uri === id || item.linked_from?.uri === id ? player.progress_ms : null;
+      return item.uri === id || item.linked_from?.uri === id ? player.progress_ms + age : null;
     },
   };
 }

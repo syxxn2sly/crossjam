@@ -76,14 +76,14 @@ export async function connectApple(): Promise<Provider> {
       }
       return search(`${title} ${artist.split(",")[0]}`);
     },
-    async playAt(id, positionMs) {
+    async playAt(id, positionAt) {
       const fresh = queued !== id || !music.nowPlayingItem;
       if (fresh) {
         await music.setQueue({ song: id });
         queued = id;
       }
       await music.play();
-      if (!fresh || positionMs > 500) await music.seekToTime(positionMs / 1000);
+      if (!fresh || positionAt() > 500) await music.seekToTime(positionAt() / 1000);
     },
     async seek(positionMs) {
       await music.seekToTime(positionMs / 1000);
@@ -93,7 +93,13 @@ export async function connectApple(): Promise<Provider> {
     },
     async position(id) {
       if (!music.isPlaying || queued !== id) return null;
-      return music.currentPlaybackTime * 1000;
+      const first = music.currentPlaybackTime;
+      if (!Number.isInteger(first)) return first * 1000;
+      for (let waited = 0; waited < 1200 && music.currentPlaybackTime === first; waited += 40) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      const next = music.currentPlaybackTime;
+      return next === first ? null : next * 1000;
     },
   };
 }

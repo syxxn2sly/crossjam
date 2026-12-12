@@ -2,6 +2,7 @@ import { clockOffset, expectedPosition } from "../shared/sync.ts";
 import type { ClientMessage, QueueItem, RoomState, ServerMessage, Track } from "../shared/types.ts";
 import { appleAuthorized, appleReady, connectApple, disconnectApple, prepareApple } from "./apple.ts";
 import { setUpInstall } from "./install.ts";
+import { createLyricsCard } from "./lyrics.ts";
 import { createFollower } from "./player.ts";
 import type { Provider } from "./provider.ts";
 import { disconnectSpotify, finishSpotifyLogin, spotifyProvider, startSpotifyLogin } from "./spotify.ts";
@@ -124,10 +125,12 @@ function sayHello() {
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 let scrubbing = false;
+let lyricsCard: ReturnType<typeof createLyricsCard> | null = null;
 
 function showPosition(position: number, duration: number) {
   $("track").style.setProperty("--p", String(duration ? position / duration : 0));
   $("elapsed").textContent = clock(position);
+  lyricsCard?.setPosition(position);
   $("length").textContent = clock(duration);
 }
 
@@ -177,6 +180,7 @@ function render(state: RoomState) {
   $("queue").replaceChildren(...state.queue.map((item, i) => queueRow(item, i, state.queue.length)));
   $("upnext").hidden = !track;
   $<HTMLInputElement>("autoplay").checked = state.autoplay;
+  lyricsCard?.setTrack(track);
   renderProgress();
 }
 
@@ -234,6 +238,7 @@ async function main() {
   showInvite();
   setUpJoin();
   setUpScrubbing();
+  lyricsCard = createLyricsCard($("flip"), $("lines"), $("fliphint"));
   setUpInstall($("install"), $("howto"));
   connectSocket();
   const { spotifyClientId } = await (await fetch("/api/config")).json();
