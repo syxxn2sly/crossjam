@@ -104,6 +104,8 @@
     .by { color: var(--accent); }
     #artist .muted { font-size: .9375rem; }
     #results > .muted { padding: .5rem 0; }
+    #sync { display: flex; justify-content: center; align-items: center; gap: .75rem; margin-top: .5rem; font-size: .8125rem; }
+    #offset { min-width: 4rem; text-align: center; }
     #rejoin { width: 100%; margin-top: 1rem; }
     #open { display: grid; justify-items: center; gap: .25rem; margin-top: 1rem; }
     .open { text-decoration: none; }
@@ -136,6 +138,7 @@
       <li>Search, then + to queue a song</li>
       <li>Tap the record for lyrics</li>
       <li>Drag the bar to scrub</li>
+      <li>Out of time? Tap I'm ahead or I'm behind</li>
     </ul>
     <h2 class="mono">guest mode</h2>
     <ul>
@@ -188,6 +191,11 @@
         <svg class="pause" aria-hidden="true" viewBox="0 0 22 22"><path d="M4 3h5v16H4zM13 3h5v16h-5z"/></svg>
       </button>
       <button class="quiet" id="skip">Skip</button>
+    </div>
+    <div id="sync" hidden>
+      <button class="quiet" id="ahead">I'm ahead</button>
+      <span class="mono" id="offset" aria-live="polite">sync</span>
+      <button class="quiet" id="behind">I'm behind</button>
     </div>
     <button class="solid" id="rejoin" hidden>Rejoin music</button>
     <div id="open" hidden>

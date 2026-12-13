@@ -14,6 +14,7 @@ export function createFollower(
   serverNow: () => number,
   report: (status: string) => void,
   stuck: (dropped: boolean) => void = () => {},
+  nudge: () => number = () => 0,
 ) {
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -65,7 +66,8 @@ export function createFollower(
     }
   }
 
-  const target = (state: RoomState) => Math.max(0, expectedPosition(state, serverNow()) + leadMs);
+  const wanted = (state: RoomState) => expectedPosition(state, serverNow()) + (provider.offsetMs ?? 0) + nudge();
+  const target = (state: RoomState) => Math.max(0, wanted(state) + leadMs);
 
   async function check(state: RoomState, id: string, mine: number, tries: number): Promise<number> {
     const actual = await provider.position(id);
@@ -75,7 +77,7 @@ export function createFollower(
       misses = 0;
       restarts = 0;
       stuck(false);
-      const lead = correction(actual, expected, leadMs, tries);
+      const lead = correction(actual, wanted(state), leadMs, tries);
       if (lead === null) return tries;
       leadMs = lead;
       await provider.seek(target(state));
@@ -124,6 +126,12 @@ export function createFollower(
   }
 
   return {
+    adjust() {
+      const mine = version;
+      enqueue(async () => {
+        if (mine === version && latest?.track && latest.playing) await provider.seek(target(latest));
+      });
+    },
     rejoin() {
       if (latest) start(latest);
     },

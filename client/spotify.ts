@@ -118,6 +118,7 @@ export function spotifyProvider(clientId: string): Provider {
 
   return {
     name: "Spotify",
+    offsetMs: -500,
     search,
     async lookup({ isrc, title, artist }) {
       const byIsrc = isrc ? await search(`isrc:${isrc}`) : [];

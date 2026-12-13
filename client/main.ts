@@ -123,6 +123,22 @@ function queueRow({ key, track, by }: QueueItem, index: number, length: number) 
 
 const nickname = () => localStorage.getItem("nickname") ?? "";
 
+const NUDGE_STEP_MS = 250;
+const NUDGE_MAX_MS = 3000;
+const nudge = () => Number(localStorage.getItem("nudge")) || 0;
+
+function showNudge() {
+  const ms = nudge();
+  $("offset").textContent = ms ? `${ms > 0 ? "+" : "\u2212"}${(Math.abs(ms) / 1000).toFixed(2)}s` : "sync";
+}
+
+function shift(by: number) {
+  const next = Math.max(-NUDGE_MAX_MS, Math.min(NUDGE_MAX_MS, nudge() + by));
+  localStorage.setItem("nudge", String(next));
+  showNudge();
+  follower?.adjust();
+}
+
 function saveName(input: HTMLInputElement): boolean {
   const name = input.value.replace(/\s+/g, " ").trim().slice(0, 20);
   if (!name) {
@@ -348,7 +364,8 @@ function connected(next: Provider) {
   sayHello();
   follower = createFollower(next, () => Date.now() + offset, status, (dropped) => {
     $("rejoin").hidden = !dropped;
-  });
+  }, nudge);
+  $("sync").hidden = false;
   enter();
   status("Pick a song to start.");
   if (room) follower.update(room);
@@ -407,6 +424,9 @@ async function main() {
     .catch(() => {});
   $("play").onclick = () => send({ type: room?.playing ? "pause" : "play" });
   $("rejoin").onclick = () => follower?.rejoin();
+  $("ahead").onclick = () => shift(-NUDGE_STEP_MS);
+  $("behind").onclick = () => shift(NUDGE_STEP_MS);
+  showNudge();
   setInterval(renderProgress, 500);
   setInterval(ping, 25_000);
   $("autoplay").onchange = () => send({ type: "autoplay", on: $<HTMLInputElement>("autoplay").checked });
