@@ -346,7 +346,9 @@ function connected(next: Provider) {
   localStorage.removeItem("guest");
   provider = next;
   sayHello();
-  follower = createFollower(next, () => Date.now() + offset, status);
+  follower = createFollower(next, () => Date.now() + offset, status, (dropped) => {
+    $("rejoin").hidden = !dropped;
+  });
   enter();
   status("Pick a song to start.");
   if (room) follower.update(room);
@@ -404,6 +406,7 @@ async function main() {
     })
     .catch(() => {});
   $("play").onclick = () => send({ type: room?.playing ? "pause" : "play" });
+  $("rejoin").onclick = () => follower?.rejoin();
   setInterval(renderProgress, 500);
   setInterval(ping, 25_000);
   $("autoplay").onchange = () => send({ type: "autoplay", on: $<HTMLInputElement>("autoplay").checked });

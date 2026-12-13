@@ -104,6 +104,7 @@
     .by { color: var(--accent); }
     #artist .muted { font-size: .9375rem; }
     #results > .muted { padding: .5rem 0; }
+    #rejoin { width: 100%; margin-top: 1rem; }
     #open { display: grid; justify-items: center; gap: .25rem; margin-top: 1rem; }
     .open { text-decoration: none; }
     .open.solid { display: block; width: 100%; padding: .7rem 1rem; border-radius: .5rem; text-align: center; }
@@ -188,6 +189,7 @@
       </button>
       <button class="quiet" id="skip">Skip</button>
     </div>
+    <button class="solid" id="rejoin" hidden>Rejoin music</button>
     <div id="open" hidden>
       <a class="solid open" id="in-spotify" target="_blank" rel="noopener">Open in Spotify</a>
       <a class="open muted" id="in-apple" target="_blank" rel="noopener">or open in Apple Music</a>

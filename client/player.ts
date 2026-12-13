@@ -5,11 +5,15 @@ import type { Provider } from "./provider.ts";
 
 const CHECK_EVERY_MS = 3000;
 const RECHECK_MS = 1500;
+const MISSES_BEFORE_RESTART = 2;
+const MAX_RESTARTS = 3;
+const END_MARGIN_MS = 5000;
 
 export function createFollower(
   provider: Provider,
   serverNow: () => number,
   report: (status: string) => void,
+  stuck: (dropped: boolean) => void = () => {},
 ) {
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -19,6 +23,9 @@ export function createFollower(
   let lastPlayback = "";
   let hadTrack = false;
   let leadMs = 0;
+  let misses = 0;
+  let restarts = 0;
+  let latest: RoomState | null = null;
 
   async function idFor(track: Track): Promise<string | null> {
     const key = JSON.stringify(track);
@@ -50,25 +57,55 @@ export function createFollower(
     }
     const position = expectedPosition(state, serverNow());
     if (position >= state.track.durationMs) return report("Song finished.");
-    await provider.playAt(id, () => target(state));
-    report("Playing in sync.");
-    scheduleCheck(state, id, mine, 0, RECHECK_MS);
+    try {
+      await provider.playAt(id, () => target(state));
+      report("Playing in sync.");
+    } finally {
+      scheduleCheck(state, id, mine, 0, RECHECK_MS);
+    }
   }
 
   const target = (state: RoomState) => Math.max(0, expectedPosition(state, serverNow()) + leadMs);
 
+  async function check(state: RoomState, id: string, mine: number, tries: number): Promise<number> {
+    const actual = await provider.position(id);
+    const expected = expectedPosition(state, serverNow());
+    if (mine !== version) return tries;
+    if (actual !== null) {
+      misses = 0;
+      restarts = 0;
+      stuck(false);
+      const lead = correction(actual, expected, leadMs, tries);
+      if (lead === null) return tries;
+      leadMs = lead;
+      await provider.seek(target(state));
+      return tries + 1;
+    }
+    if (++misses < MISSES_BEFORE_RESTART || expected > state.track!.durationMs - END_MARGIN_MS) return tries;
+    misses = 0;
+    if (restarts >= MAX_RESTARTS) {
+      stuck(true);
+      report("Your music stopped. Tap Rejoin.");
+      return tries;
+    }
+    restarts++;
+    await provider.playAt(id, () => target(state));
+    report("Playing in sync.");
+    return tries;
+  }
+
   function scheduleCheck(state: RoomState, id: string, mine: number, tries: number, delay: number) {
     timer = setTimeout(() => {
       enqueue(async () => {
-        if (mine !== version) return;
-        const actual = await provider.position(id);
-        const expected = expectedPosition(state, serverNow());
-        if (mine !== version || expected >= state.track!.durationMs) return;
-        const lead = actual === null ? null : correction(actual, expected, leadMs, tries);
-        if (lead === null) return scheduleCheck(state, id, mine, tries, CHECK_EVERY_MS);
-        leadMs = lead;
-        await provider.seek(target(state));
-        scheduleCheck(state, id, mine, tries + 1, RECHECK_MS);
+        if (mine !== version || expectedPosition(state, serverNow()) >= state.track!.durationMs) return;
+        let next = tries;
+        try {
+          next = await check(state, id, mine, tries);
+        } catch (err) {
+          stuck(true);
+          report(err instanceof Error ? err.message : String(err));
+        }
+        if (mine === version) scheduleCheck(state, id, mine, next, next > tries ? RECHECK_MS : CHECK_EVERY_MS);
       });
     }, delay);
   }
@@ -77,14 +114,25 @@ export function createFollower(
     queue = queue.then(task).catch((err) => report(err instanceof Error ? err.message : String(err)));
   }
 
+  function start(state: RoomState) {
+    const mine = ++version;
+    misses = 0;
+    restarts = 0;
+    stuck(false);
+    clearTimeout(timer);
+    enqueue(() => run(state, mine));
+  }
+
   return {
+    rejoin() {
+      if (latest) start(latest);
+    },
     update(state: RoomState) {
+      latest = state;
       const playback = JSON.stringify([state.track, state.playing, state.positionMs, state.updatedAt]);
       if (playback === lastPlayback) return;
       lastPlayback = playback;
-      const mine = ++version;
-      clearTimeout(timer);
-      enqueue(() => run(state, mine));
+      start(state);
     },
     settled: () => queue,
   };
