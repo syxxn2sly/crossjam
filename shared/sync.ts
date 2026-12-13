@@ -17,8 +17,8 @@ export function needsSeek(actualMs: number, expectedMs: number, limitMs = DRIFT_
   return Math.abs(actualMs - expectedMs) > limitMs;
 }
 
-const TIGHT_LIMIT_MS = 500;
-const TIGHT_TRIES = 2;
+const TIGHT_LIMIT_MS = 250;
+const TIGHT_TRIES = 3;
 const MAX_LEAD_MS = 1500;
 
 export function correction(actualMs: number, expectedMs: number, leadMs: number, tries: number): number | null {

@@ -123,20 +123,41 @@ function queueRow({ key, track, by }: QueueItem, index: number, length: number) 
 
 const nickname = () => localStorage.getItem("nickname") ?? "";
 
-const NUDGE_STEP_MS = 250;
+let wakeLock: WakeLockSentinel | null = null;
+let askingToStayAwake = false;
+
+async function keepAwake() {
+  const wanted = () => !$("jam").hidden && room?.playing === true && document.visibilityState === "visible";
+  if (!("wakeLock" in navigator) || askingToStayAwake) return;
+  if (!wanted()) {
+    await wakeLock?.release().catch(() => {});
+    wakeLock = null;
+    return;
+  }
+  if (wakeLock && !wakeLock.released) return;
+  askingToStayAwake = true;
+  wakeLock = await navigator.wakeLock.request("screen").catch(() => null);
+  askingToStayAwake = false;
+  if (!wanted()) void keepAwake();
+}
+
+const NUDGE_STEP_MS = 100;
+const NUDGE_SETTLE_MS = 700;
+let settling: ReturnType<typeof setTimeout> | undefined;
 const NUDGE_MAX_MS = 3000;
 const nudge = () => Number(localStorage.getItem("nudge")) || 0;
 
 function showNudge() {
   const ms = nudge();
-  $("offset").textContent = ms ? `${ms > 0 ? "+" : "\u2212"}${(Math.abs(ms) / 1000).toFixed(2)}s` : "sync";
+  $("offset").textContent = ms ? `${ms > 0 ? "+" : "\u2212"}${(Math.abs(ms) / 1000).toFixed(1)}s` : "sync";
 }
 
 function shift(by: number) {
   const next = Math.max(-NUDGE_MAX_MS, Math.min(NUDGE_MAX_MS, nudge() + by));
   localStorage.setItem("nudge", String(next));
   showNudge();
-  follower?.adjust();
+  clearTimeout(settling);
+  settling = setTimeout(() => follower?.adjust(), NUDGE_SETTLE_MS);
 }
 
 function saveName(input: HTMLInputElement): boolean {
@@ -299,6 +320,7 @@ function render(state: RoomState) {
   const art = $<HTMLImageElement>("art");
   art.hidden = !track?.artworkUrl;
   if (track?.artworkUrl) art.src = track.artworkUrl;
+  void keepAwake();
   $("play").classList.toggle("playing", state.playing);
   $("play").setAttribute("aria-label", state.playing ? "Pause" : "Play");
   $("disc").classList.toggle("spinning", state.playing);
@@ -428,6 +450,7 @@ async function main() {
   $("behind").onclick = () => shift(NUDGE_STEP_MS);
   showNudge();
   setInterval(renderProgress, 500);
+  document.addEventListener("visibilitychange", () => void keepAwake());
   setInterval(ping, 25_000);
   $("autoplay").onchange = () => send({ type: "autoplay", on: $<HTMLInputElement>("autoplay").checked });
   $("skip").onclick = () => send({ type: "skip" });

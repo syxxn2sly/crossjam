@@ -27,6 +27,7 @@ export function createFollower(
   let misses = 0;
   let restarts = 0;
   let latest: RoomState | null = null;
+  let live: string | null = null;
 
   async function idFor(track: Track): Promise<string | null> {
     const key = JSON.stringify(track);
@@ -62,6 +63,7 @@ export function createFollower(
       await provider.playAt(id, () => target(state));
       report("Playing in sync.");
     } finally {
+      if (mine === version) live = id;
       scheduleCheck(state, id, mine, 0, RECHECK_MS);
     }
   }
@@ -118,6 +120,7 @@ export function createFollower(
 
   function start(state: RoomState) {
     const mine = ++version;
+    live = null;
     misses = 0;
     restarts = 0;
     stuck(false);
@@ -127,9 +130,18 @@ export function createFollower(
 
   return {
     adjust() {
-      const mine = version;
+      const state = latest;
+      const id = live;
+      if (!state?.playing || !id) return;
+      const mine = ++version;
+      clearTimeout(timer);
       enqueue(async () => {
-        if (mine === version && latest?.track && latest.playing) await provider.seek(target(latest));
+        if (mine !== version) return;
+        try {
+          await provider.seek(target(state));
+        } finally {
+          scheduleCheck(state, id, mine, 0, RECHECK_MS);
+        }
       });
     },
     rejoin() {
