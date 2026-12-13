@@ -87,6 +87,28 @@
     #join { display: flex; gap: .75rem; margin-top: 2.5rem; }
     #join input { min-width: 0; }
     #status { margin: 1rem 0 0; min-height: 1.5rem; text-align: center; }
+    .corner { display: flex; align-items: center; gap: .25rem; }
+    #listeners { padding: .5rem .625rem; }
+    #info { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; margin-right: -.625rem; }
+    #info svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+    #info[aria-expanded="true"] { color: var(--accent); }
+    .panel { margin: -.75rem 0 1.5rem; padding: .25rem 1rem .75rem; border: 1px solid var(--line); border-radius: .75rem; background: #161615; font-size: .875rem; }
+    .panel li { padding: .375rem 0; }
+    #people-list li { padding: .375rem 0; }
+    #people-list li:first-child { border-top: 0; }
+    #help h2 { margin-top: .5rem; }
+    #rename { display: flex; gap: .5rem; margin: .5rem 0; }
+    #rename input { flex: 1; min-width: 0; }
+    #share { padding-left: 0; }
+    .initial { display: grid; place-items: center; }
+    .by { color: var(--accent); }
+    #artist .muted { font-size: .9375rem; }
+    #results > .muted { padding: .5rem 0; }
+    #open { display: grid; justify-items: center; gap: .25rem; margin-top: 1rem; }
+    .open { text-decoration: none; }
+    .open.solid { display: block; width: 100%; padding: .7rem 1rem; border-radius: .5rem; text-align: center; }
+    .open.muted { padding: .5rem; text-decoration: underline; text-underline-offset: 3px; }
+    #roomat { margin: 0; }
     .get { display: grid; justify-items: center; margin-top: 1rem; text-align: center; }
     #install { text-decoration: underline; text-underline-offset: 3px; font-size: .875rem; }
   </style>
@@ -94,13 +116,41 @@
 <body>
   <header>
     <h1>crossjam</h1>
-    <span class="mono here" id="listeners"></span>
+    <div class="corner">
+      <button class="mono here" id="listeners" aria-controls="people" aria-expanded="false"></button>
+      <button class="quiet" id="info" aria-controls="help" aria-expanded="false" aria-label="How to use Crossjam"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
+    </div>
   </header>
+  <section class="panel" id="people" aria-label="People in this room" hidden>
+    <ul id="people-list"></ul>
+    <form id="rename" hidden>
+      <input id="myname" aria-label="Your nickname" maxlength="20" autocomplete="off" placeholder="Your nickname">
+      <button>Rename</button>
+    </form>
+    <button class="quiet" id="share">Copy invite link</button>
+  </section>
+  <section class="panel" id="help" aria-label="How to use Crossjam" hidden>
+    <ul>
+      <li>Tap the code to see who's in</li>
+      <li>Search, then + to queue a song</li>
+      <li>Tap the record for lyrics</li>
+      <li>Drag the bar to scrub</li>
+    </ul>
+    <h2 class="mono">guest mode</h2>
+    <ul>
+      <li>No sign-in needed. Pick a nickname and join.</li>
+      <li>Add, skip and pause like everyone else.</li>
+      <li>Tap Open in Spotify or Apple Music and press play there.</li>
+      <li>It won't sync by itself, so match the time shown.</li>
+    </ul>
+  </section>
   <section id="login">
     <p id="hello">Listen together. Pick the app you use.</p>
     <div class="stack">
+      <input id="nickname" aria-label="Your nickname" maxlength="20" autocomplete="nickname" placeholder="Your nickname">
       <button class="solid" id="spotify">Connect Spotify</button>
       <button class="solid" id="apple">Connect Apple Music</button>
+      <button id="asguest">Join as guest</button>
     </div>
   </section>
   <section id="jam" hidden>
@@ -137,6 +187,11 @@
         <svg class="pause" aria-hidden="true" viewBox="0 0 22 22"><path d="M4 3h5v16H4zM13 3h5v16h-5z"/></svg>
       </button>
       <button class="quiet" id="skip">Skip</button>
+    </div>
+    <div id="open" hidden>
+      <a class="solid open" id="in-spotify" target="_blank" rel="noopener">Open in Spotify</a>
+      <a class="open muted" id="in-apple" target="_blank" rel="noopener">or open in Apple Music</a>
+      <p class="mono" id="roomat"></p>
     </div>
     <form id="search">
       <input id="query" type="search" enterkeyhint="search" aria-label="Search songs" placeholder="Search songs">

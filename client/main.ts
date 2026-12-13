@@ -1,5 +1,5 @@
 import { clockOffset, expectedPosition } from "../shared/sync.ts";
-import type { ClientMessage, QueueItem, RoomState, ServerMessage, Track } from "../shared/types.ts";
+import type { ClientMessage, Person, QueueItem, RoomState, ServerMessage, Service, Track } from "../shared/types.ts";
 import { appleAuthorized, appleReady, connectApple, disconnectApple, prepareApple } from "./apple.ts";
 import { setUpInstall } from "./install.ts";
 import { createLyricsCard } from "./lyrics.ts";
@@ -38,15 +38,17 @@ function setUpJoin() {
 }
 
 function showInvite() {
-  renderListeners([]);
+  renderPeople([]);
   setInterval(() => findPublicUrl().catch(() => {}), 5000);
   findPublicUrl().catch(() => {});
-  $("invite").onclick = () => {
+  const copy = () => {
     const local = location.hostname === "127.0.0.1";
     if (local && !publicUrl) return status("No public link yet. Start the tunnel, wait a few seconds and try again.");
     const link = `${publicUrl || location.origin}/?room=${roomId}`;
     navigator.clipboard.writeText(link).then(() => status("Invite link copied.")).catch(() => status(link));
   };
+  $("invite").onclick = copy;
+  $("share").onclick = copy;
 }
 
 let offset = 0;
@@ -54,6 +56,7 @@ let bestRoundTrip = Infinity;
 let room: RoomState | null = null;
 let provider: Provider | null = null;
 let follower: ReturnType<typeof createFollower> | null = null;
+let guest = false;
 let socket: WebSocket;
 
 const send = (msg: ClientMessage) => {
@@ -66,6 +69,13 @@ function element(tag: string, className: string, text = "") {
   node.className = className;
   node.textContent = text;
   return node;
+}
+
+function byline(lead: string, by?: string) {
+  const line = element("span", "muted", lead);
+  if (!by) return line;
+  line.append(" \u00b7 ", element("span", "by", by));
+  return line;
 }
 
 function songRow(track: Track, hint: string, label: string, onClick: () => void) {
@@ -85,15 +95,14 @@ function songRow(track: Track, hint: string, label: string, onClick: () => void)
   return item;
 }
 
-function queueRow({ key, track, suggested }: QueueItem, index: number, length: number) {
+function queueRow({ key, track, by }: QueueItem, index: number, length: number) {
   const art = element(track.artworkUrl ? "img" : "span", "thumb");
   if (art instanceof HTMLImageElement) {
     art.src = track.artworkUrl!;
     art.alt = "";
   }
   const text = element("span", "text");
-  const artist = suggested ? `Suggested \u00b7 ${track.artist}` : track.artist;
-  text.append(element("span", "name", track.title), element("span", "muted", artist));
+  text.append(element("span", "name", track.title), byline(track.artist, by));
   const action = (symbol: string, label: string, disabled: boolean, msg: ClientMessage) => {
     const button = element("button", "icon", symbol) as HTMLButtonElement;
     button.setAttribute("aria-label", `${label} ${track.title}`);
@@ -112,14 +121,111 @@ function queueRow({ key, track, suggested }: QueueItem, index: number, length: n
   return item;
 }
 
-function renderListeners(services: string[]) {
-  const count = services.length;
-  $("listeners").textContent = count ? `${count} in ${roomId}` : roomId;
-  $("listeners").title = services.join(", ");
+const nickname = () => localStorage.getItem("nickname") ?? "";
+
+function saveName(input: HTMLInputElement): boolean {
+  const name = input.value.replace(/\s+/g, " ").trim().slice(0, 20);
+  if (!name) {
+    status("Add a nickname first.");
+    input.focus();
+    return false;
+  }
+  localStorage.setItem("nickname", name);
+  $<HTMLInputElement>("nickname").value = name;
+  $<HTMLInputElement>("myname").value = name;
+  status("");
+  return true;
+}
+
+function renderPeople(people: Person[]) {
+  $("listeners").textContent = people.length ? `${people.length} in ${roomId}` : roomId;
+  $("people-list").replaceChildren(
+    ...people.map(({ name, service, you }) => {
+      const item = element("li", "row");
+      const label = element("span", "text", name);
+      if (you) label.append(element("span", "muted", "you"));
+      item.append(element("span", "thumb initial", Array.from(name)[0].toUpperCase()), label, element("span", "hint", service));
+      return item;
+    }),
+  );
 }
 
 function sayHello() {
-  if (provider) send({ type: "hello", service: provider.name as "Spotify" | "Apple Music" });
+  const service = guest ? "Guest" : (provider?.name as Service | undefined);
+  if (service) send({ type: "hello", service, name: nickname() });
+}
+
+function setUpPanels() {
+  const panels = [["listeners", "people"], ["info", "help"]];
+  for (const [button, panel] of panels) {
+    $(button).onclick = () => {
+      const open = $(panel).hidden;
+      for (const [other, otherPanel] of panels) {
+        const show = open && otherPanel === panel;
+        $(otherPanel).hidden = !show;
+        $(other).setAttribute("aria-expanded", String(show));
+      }
+    };
+  }
+  $<HTMLInputElement>("nickname").value = nickname();
+  $<HTMLInputElement>("myname").value = nickname();
+  $("rename").onsubmit = (event) => {
+    event.preventDefault();
+    if (!saveName($<HTMLInputElement>("myname"))) return;
+    sayHello();
+    $<HTMLInputElement>("myname").blur();
+  };
+}
+
+function setUpSearch() {
+  let latest = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const input = $<HTMLInputElement>("query");
+  const results = $("results");
+
+  async function find(text: string) {
+    if (!guest) return provider ? provider.search(text) : [];
+    const res = await fetch(`/api/search?${new URLSearchParams({ q: text })}`);
+    if (!res.ok) throw new Error(await res.text());
+    return (await res.json()) as Track[];
+  }
+
+  async function run() {
+    clearTimeout(waiting);
+    const mine = ++latest;
+    const text = input.value.trim();
+    if (text.length < 2) return results.replaceChildren();
+    try {
+      const songs = await find(text);
+      if (mine !== latest) return;
+      if (!songs.length) return results.replaceChildren(element("li", "muted", "No matches"));
+      results.replaceChildren(
+        ...songs.map((song) =>
+          songRow(song, "+", "Add", () => {
+            const { isrc, title, artist, durationMs, artworkUrl } = song;
+            send({ type: "add", track: { isrc, title, artist, durationMs, artworkUrl } });
+            status(`Added ${title}.`);
+            latest++;
+            input.value = "";
+            results.replaceChildren();
+          }),
+        ),
+      );
+    } catch (err) {
+      if (mine === latest) fail(err);
+    }
+  }
+
+  input.oninput = () => {
+    clearTimeout(waiting);
+    latest++;
+    if (input.value.trim().length < 2) return results.replaceChildren();
+    waiting = setTimeout(run, 300);
+  };
+  $("search").onsubmit = (event) => {
+    event.preventDefault();
+    void run();
+  };
 }
 
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
@@ -130,6 +236,7 @@ let lyricsCard: ReturnType<typeof createLyricsCard> | null = null;
 function showPosition(position: number, duration: number) {
   $("track").style.setProperty("--p", String(duration ? position / duration : 0));
   $("elapsed").textContent = clock(position);
+  $("roomat").textContent = `The room is at ${clock(position)}`;
   lyricsCard?.setPosition(position);
   $("length").textContent = clock(duration);
 }
@@ -167,7 +274,12 @@ function setUpScrubbing() {
 function render(state: RoomState) {
   const track = state.track;
   $("now").textContent = track?.title ?? "Nothing playing";
-  $("artist").textContent = track?.artist ?? "Search for a song below";
+  const by = state.by && state.by !== "Autoplay" ? `added by ${state.by}` : state.by;
+  $("artist").replaceChildren(track ? byline(track.artist, by) : "Search for a song below");
+  const term = encodeURIComponent(track ? `${track.title} ${track.artist}` : "");
+  $<HTMLAnchorElement>("in-spotify").href = `https://open.spotify.com/search/${term}`;
+  $<HTMLAnchorElement>("in-apple").href = `https://music.apple.com/ca/search?term=${term}`;
+  $("open").hidden = !guest || !track;
   const art = $<HTMLImageElement>("art");
   art.hidden = !track?.artworkUrl;
   if (track?.artworkUrl) art.src = track.artworkUrl;
@@ -205,7 +317,7 @@ function connectSocket() {
         offset = clockOffset(msg.sentAt, msg.serverTime, now);
       }
     } else if (msg.type === "listeners") {
-      renderListeners(msg.services);
+      renderPeople(msg.people);
     } else {
       room = msg.state;
       render(room);
@@ -214,12 +326,28 @@ function connectSocket() {
   };
 }
 
+function enter() {
+  $("login").hidden = true;
+  $("jam").hidden = false;
+  $("rename").hidden = false;
+}
+
+function joinAsGuest() {
+  guest = true;
+  localStorage.setItem("guest", "1");
+  enter();
+  $("disconnect").textContent = "Leave";
+  sayHello();
+  if (room) render(room);
+  status("");
+}
+
 function connected(next: Provider) {
+  localStorage.removeItem("guest");
   provider = next;
   sayHello();
   follower = createFollower(next, () => Date.now() + offset, status);
-  $("login").hidden = true;
-  $("jam").hidden = false;
+  enter();
   status("Pick a song to start.");
   if (room) follower.update(room);
 }
@@ -227,7 +355,8 @@ function connected(next: Provider) {
 function setUpSession() {
   $("fresh").onclick = () => location.assign(`/?room=${newRoomId()}`);
   $("disconnect").onclick = async () => {
-    if (provider?.name === "Spotify") disconnectSpotify();
+    if (guest) localStorage.removeItem("guest");
+    else if (provider?.name === "Spotify") disconnectSpotify();
     else await disconnectApple().catch(fail);
     location.reload();
   };
@@ -235,6 +364,8 @@ function setUpSession() {
 
 async function main() {
   setUpSession();
+  setUpPanels();
+  setUpSearch();
   showInvite();
   setUpJoin();
   setUpScrubbing();
@@ -243,11 +374,22 @@ async function main() {
   connectSocket();
   const { spotifyClientId } = await (await fetch("/api/config")).json();
 
-  $("spotify").onclick = () => {
+  const named = () => saveName($<HTMLInputElement>("nickname"));
+  $("spotify").onclick = async () => {
+    if (!named()) return;
     if (!spotifyClientId) return status("Add SPOTIFY_CLIENT_ID to .env and restart.");
-    startSpotifyLogin(spotifyClientId).catch(fail);
+    try {
+      if (await finishSpotifyLogin(spotifyClientId)) return connected(spotifyProvider(spotifyClientId));
+      await startSpotifyLogin(spotifyClientId);
+    } catch (err) {
+      fail(err);
+    }
+  };
+  $("asguest").onclick = () => {
+    if (named()) joinAsGuest();
   };
   $("apple").onclick = () => {
+    if (!named()) return;
     if (appleReady()) {
       status("Opening Apple sign-in…");
       connectApple().then(connected).catch(fail);
@@ -263,32 +405,12 @@ async function main() {
     .catch(() => {});
   $("play").onclick = () => send({ type: room?.playing ? "pause" : "play" });
   setInterval(renderProgress, 500);
+  setInterval(ping, 25_000);
   $("autoplay").onchange = () => send({ type: "autoplay", on: $<HTMLInputElement>("autoplay").checked });
   $("skip").onclick = () => send({ type: "skip" });
 
-  $("search").onsubmit = async (event) => {
-    event.preventDefault();
-    const text = $<HTMLInputElement>("query").value.trim();
-    if (!text || !provider) return;
-    try {
-      const results = await provider.search(text);
-      $("results").replaceChildren(
-        ...results.map((song) =>
-          songRow(song, "+", "Add", () => {
-            const { isrc, title, artist, durationMs, artworkUrl } = song;
-            send({ type: "add", track: { isrc, title, artist, durationMs, artworkUrl } });
-            status(`Added ${title}.`);
-            $("results").replaceChildren();
-          }),
-        ),
-      );
-      if (!results.length) status("No results.");
-    } catch (err) {
-      fail(err);
-    }
-  };
-
-  if (spotifyClientId && (await finishSpotifyLogin(spotifyClientId))) {
+  if (nickname() && localStorage.getItem("guest")) joinAsGuest();
+  else if (nickname() && spotifyClientId && (await finishSpotifyLogin(spotifyClientId))) {
     connected(spotifyProvider(spotifyClientId));
   }
   showRoomInUrl();

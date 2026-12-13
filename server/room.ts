@@ -17,15 +17,18 @@ let lastKey = 0;
 export function advance(state: RoomState, now: number): RoomState {
   const [next, ...queue] = state.queue;
   const playing = !!next && state.playing;
-  return { ...state, track: next?.track ?? null, queue, playing, positionMs: 0, updatedAt: playing ? now + NEXT_DELAY_MS : now };
+  return { ...state, track: next?.track ?? null, by: next?.by, queue, playing, positionMs: 0, updatedAt: playing ? now + NEXT_DELAY_MS : now };
 }
 
 export const needsSuggestion = (state: RoomState) =>
   state.autoplay && state.playing && !!state.track && state.queue.length === 0;
 
 export function suggest(state: RoomState, track: Track): RoomState {
-  return { ...state, queue: [{ key: ++lastKey, track, suggested: true }] };
+  return { ...state, queue: [{ key: ++lastKey, track, suggested: true, by: "Autoplay" }] };
 }
+
+export const cleanName = (name: unknown) =>
+  (typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, 20) : "") || "Someone";
 
 function safeArtwork(url: unknown): string | undefined {
   if (typeof url !== "string" || url.length > 600 || !URL.canParse(url)) return undefined;
@@ -44,17 +47,17 @@ function isTrack(t: any): t is Track {
   );
 }
 
-export function applyCommand(state: RoomState, msg: ClientMessage, now: number): RoomState | null {
+export function applyCommand(state: RoomState, msg: ClientMessage, now: number, by?: string): RoomState | null {
   switch (msg.type) {
     case "add": {
       if (!isTrack(msg.track)) return null;
       const { isrc, title, artist, durationMs } = msg.track;
       const track = { isrc, title, artist, durationMs, artworkUrl: safeArtwork(msg.track.artworkUrl) };
-      if (!state.track) return { ...state, track, playing: false, positionMs: 0, updatedAt: now };
+      if (!state.track) return { ...state, track, by, playing: false, positionMs: 0, updatedAt: now };
       if (state.queue.length >= MAX_QUEUE) return null;
       const firstSuggested = state.queue.findIndex((item) => item.suggested);
       const queue = [...state.queue];
-      queue.splice(firstSuggested === -1 ? queue.length : firstSuggested, 0, { key: ++lastKey, track });
+      queue.splice(firstSuggested === -1 ? queue.length : firstSuggested, 0, { key: ++lastKey, track, by });
       return { ...state, queue };
     }
     case "remove": {

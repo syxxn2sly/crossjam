@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { ClientMessage, ServerMessage } from "../shared/types.ts";
+import type { ClientMessage, Person, ServerMessage } from "../shared/types.ts";
 import { appleDeveloperToken } from "./appleToken.ts";
 import { recommend, songKey } from "./recommend.ts";
-import { advance, applyCommand, emptyRoom, needsSuggestion, suggest } from "./room.ts";
+import { allowed, searchCatalog } from "./search.ts";
+import { advance, applyCommand, cleanName, emptyRoom, needsSuggestion, suggest } from "./room.ts";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -52,6 +53,14 @@ const server = createServer(async (req, res) => {
       if (!token) return send(503, "text/plain", "Apple Music is not configured. Fill in the APPLE_ values in .env.");
       return send(200, "text/plain", token);
     }
+    if (path === "/api/search") {
+      const term = (new URL(req.url!, "http://x").searchParams.get("q") ?? "").trim().slice(0, 100);
+      const who = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress).split(",")[0];
+      if (!allowed(who)) return send(429, "text/plain", "Too many searches. Wait a minute.");
+      const token = await appleToken();
+      if (!token) return send(503, "text/plain", "Search is not configured.");
+      return send(200, "application/json", JSON.stringify(term.length < 2 ? [] : await searchCatalog(term, token)));
+    }
     const file = FILES[path];
     if (!file) return send(404, "text/plain", "Not found");
     send(200, file[1], await readFile(new URL(file[0], PUBLIC)));
@@ -75,7 +84,7 @@ const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
 interface Room {
   state: ReturnType<typeof emptyRoom>;
   clients: Set<WebSocket>;
-  listeners: Map<WebSocket, string>;
+  listeners: Map<WebSocket, Person>;
   played: Set<string>;
   suggesting?: boolean;
   endTimer?: NodeJS.Timeout;
@@ -91,7 +100,16 @@ function broadcast(room: Room, msg: ServerMessage) {
   }
 }
 
-const shareListeners = (room: Room) => broadcast(room, { type: "listeners", services: [...room.listeners.values()] });
+const peopleFor = (room: Room, viewer: WebSocket): ServerMessage => ({
+  type: "listeners",
+  people: Array.from(room.listeners, ([ws, person]) => ({ ...person, you: ws === viewer })),
+});
+
+function shareListeners(room: Room) {
+  for (const client of room.clients) {
+    if (client.readyState === client.OPEN) send(client, peopleFor(room, client));
+  }
+}
 
 async function fillSuggestion(room: Room) {
   if (room.suggesting || !needsSuggestion(room.state)) return;
@@ -132,7 +150,7 @@ wss.on("connection", (ws, req) => {
   clearTimeout(room.expiry);
   room.clients.add(ws);
   send(ws, { type: "state", state: room.state });
-  send(ws, { type: "listeners", services: [...room.listeners.values()] });
+  send(ws, peopleFor(room, ws));
   ws.on("close", () => {
     room.clients.delete(ws);
     if (room.listeners.delete(ws)) shareListeners(room);
@@ -151,11 +169,11 @@ wss.on("connection", (ws, req) => {
     }
     if (msg?.type === "ping") return send(ws, { type: "pong", sentAt: msg.sentAt, serverTime: Date.now() });
     if (msg?.type === "hello") {
-      if (msg.service !== "Spotify" && msg.service !== "Apple Music") return;
-      room.listeners.set(ws, msg.service);
+      if (!["Spotify", "Apple Music", "Guest"].includes(msg.service)) return;
+      room.listeners.set(ws, { name: cleanName(msg.name), service: msg.service });
       return shareListeners(room);
     }
-    const next = msg && applyCommand(room.state, msg, Date.now());
+    const next = msg && applyCommand(room.state, msg, Date.now(), room.listeners.get(ws)?.name);
     if (next) setState(room, next);
   });
 });
